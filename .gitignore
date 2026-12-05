@@ -1,0 +1,36 @@
+# Dependencies and build output
+node_modules/
+dist/
+desktop-dist/
+release/
+*.tsbuildinfo
+.vite/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# The app's Google OAuth client, built into the desktop app
+google-client.json
+google_client.json
+
+# Personal planner data: never commit journal pages, exports, or backups
+data/
+backups/
+*.backup.json
+duckbook-*.json
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Logs and OS/editor noise
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+build/release-notes.md

@@ -1,0 +1,4 @@
+# Reached only at /duckbook/robots.txt; crawlers read the shared host's /robots.txt instead.
+# The pages carry noindex. Kept path-scoped so this file cannot open the shared host's root.
+User-agent: *
+Disallow: /duckbook/
