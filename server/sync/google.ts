@@ -107,7 +107,7 @@ export class GoogleDrive {
   private connectError: string | null = null
   /** A sign-out is under way: no new sign-in may start until it has finished. */
   private signingOut = false
-  private profiling: Promise<void> | null = null
+  private profiling: { signIn: string; done: Promise<void> } | null = null
   /** After a failed read of the account's details, no new attempt until this time. */
   private profileRetryAt = 0
 
@@ -163,9 +163,16 @@ export class GoogleDrive {
    */
   refreshProfile(force = false): Promise<void> {
     const a = this.account()
-    if (!a || this.profiling || (!force && !this.profileDue(a))) return Promise.resolve()
-    this.profiling = this.readProfile().finally(() => (this.profiling = null))
-    return this.profiling
+    if (!a) return Promise.resolve()
+    // A read for an earlier sign-in carries on, but never answers for this one.
+    if (this.profiling?.signIn === a.connectedAt) return this.profiling.done
+    if (!force && !this.profileDue(a)) return Promise.resolve()
+    const mine: { signIn: string; done: Promise<void> } = { signIn: a.connectedAt, done: Promise.resolve() }
+    mine.done = this.readProfile(a.connectedAt).finally(() => {
+      if (this.profiling === mine) this.profiling = null
+    })
+    this.profiling = mine
+    return mine.done
   }
 
   private profileDue(a: Account) {
@@ -173,16 +180,22 @@ export class GoogleDrive {
     return !a.profile || Date.now() - Date.parse(a.profile.checkedAt) > PROFILE_MAX_AGE
   }
 
-  private async readProfile() {
+  /** Read the details of the sign-in `signIn`; an answer that arrives after another sign-in is dropped. */
+  private async readProfile(signIn: string) {
     const signOuts = this.signOuts
+    const current = () => {
+      const latest = this.account()
+      return signOuts === this.signOuts && latest?.connectedAt === signIn ? latest : null
+    }
     try {
       const params = new URLSearchParams({ fields: 'user(emailAddress,displayName)' })
-      const { user } = (await (await this.call(`${endpoints().driveUrl}/about?${params}`)).json()) as { user?: { emailAddress?: string; displayName?: string } }
-      const latest = this.account()
-      if (signOuts !== this.signOuts || !latest) return
+      const { user } = (await (await this.call(`${endpoints().driveUrl}/about?${params}`, {}, signIn)).json()) as { user?: { emailAddress?: string; displayName?: string } }
+      const latest = current()
+      if (!latest) return
       this.profileRetryAt = 0
       this.save({ ...latest, profile: { email: user?.emailAddress || undefined, name: user?.displayName || undefined, checkedAt: new Date().toISOString() } })
     } catch {
+      if (!current()) return
       this.profileRetryAt = Date.now() + PROFILE_RETRY
       this.log('sync: could not read the Google account details; trying again later')
     }
@@ -256,6 +269,7 @@ export class GoogleDrive {
       if (!f.live()) throw new GoogleError(409, 'This sign-in was cancelled in duckbook.')
       this.save({ refreshToken: tok.refresh_token, accessToken: tok.access_token, expiresAt: Date.now() + Number(tok.expires_in ?? 0) * 1000, connectedAt: new Date().toISOString() })
       fs.rmSync(this.signOutFile, { force: true })
+      this.profileRetryAt = 0
       this.log('sync: Google Drive connected')
       await Promise.race([this.refreshProfile(true), new Promise<void>((done) => setTimeout(done, PROFILE_WAIT).unref())])
       page(200, 'duckbook is connected to Google Drive. You can close this tab.')
@@ -353,6 +367,20 @@ export class GoogleDrive {
           const params = new URLSearchParams({ q, fields: 'nextPageToken,files(id,name,modifiedTime)', pageSize: '1000', spaces: 'drive', ...(pageToken ? { pageToken } : {}) })
           const page = (await (await this.call(`${ep.driveUrl}/files?${params}`, {}, signIn)).json()) as { files?: RemoteFile[]; nextPageToken?: string }
           out.push(...(page.files ?? []).map((f) => ({ id: f.id, name: f.name, modifiedTime: f.modifiedTime })))
+          pageToken = page.nextPageToken
+        } while (pageToken)
+        return out
+      },
+      find: async (name: string) => {
+        const folder = await this.folderId(signIn, false)
+        if (!folder) return []
+        const out: RemoteFile[] = []
+        let pageToken: string | undefined
+        do {
+          const q = `'${folder}' in parents and trashed = false and name = '${name.replace(/[\\']/g, '\\$&')}'`
+          const params = new URLSearchParams({ q, fields: 'nextPageToken,files(id,name,modifiedTime)', pageSize: '100', spaces: 'drive', ...(pageToken ? { pageToken } : {}) })
+          const page = (await (await this.call(`${ep.driveUrl}/files?${params}`, {}, signIn)).json()) as { files?: RemoteFile[]; nextPageToken?: string }
+          out.push(...(page.files ?? []).filter((f) => f.name === name).map((f) => ({ id: f.id, name: f.name, modifiedTime: f.modifiedTime })))
           pageToken = page.nextPageToken
         } while (pageToken)
         return out

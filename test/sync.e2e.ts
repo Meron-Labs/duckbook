@@ -9,6 +9,7 @@ import path from 'node:path'
 import puppeteer, { type Page } from 'puppeteer-core'
 import { API_LEVEL } from '../src/lib/schema.ts'
 import { startFakeGoogle } from './fake-google.ts'
+import { closeSettings, openDataTab, settledClick } from './settle.ts'
 
 const shots = process.env.E2E_SHOTS ?? ''
 const browserPath = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome'].find((p) => fs.existsSync(p))
@@ -32,16 +33,8 @@ const ACCOUNT_LINE = 'Connected as Fixture Person (fixture.person@example.com).'
 /** The Settings row for the Google account, found by its title. */
 const accountRow = (page: Page) => page.waitForSelector('xpath/.//div[@class="sd-row" and .//div[@class="sd-row-title" and .="Google account"]]', { timeout: 10_000 })
 const accountHelp = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.sd-row')].find((r) => r.querySelector('.sd-row-title')?.textContent === 'Google account')?.querySelector('.sd-row-help')?.textContent ?? null)
-const button = async (page: Page, text: string) => {
-  const b = await page.waitForSelector(`xpath/.//button[contains(., "${text}")]`)
-  await b!.click()
-}
-async function openData(page: Page) {
-  if (!(await page.$('.settings'))) await page.click('button[aria-label="Settings"]')
-  const tab = await page.waitForSelector('xpath/.//button[contains(@class,"sd-tab") and normalize-space(.)="Data"]')
-  await tab!.click()
-  await page.waitForSelector('.sync-setting')
-}
+const button = async (page: Page, text: string) => settledClick(page, `xpath/.//button[contains(., "${text}")]`, 30_000)
+const openData = openDataTab
 async function syncNow(page: Page) {
   await openData(page)
   await page.waitForFunction(() => {
@@ -49,12 +42,12 @@ async function syncNow(page: Page) {
     return !!button && !button.disabled
   }, { timeout: 15_000 })
   const response = page.waitForResponse((r) => r.url().endsWith('/api/sync/now') && r.request().method() === 'POST', { timeout: 20_000 })
-  await page.click('button[aria-label="Sync now"]')
+  await settledClick(page, 'button[aria-label="Sync now"]')
   const result = await (await response).json() as { synced?: boolean; error?: string }
   assert.equal(result.synced, true, JSON.stringify(result))
 }
 async function lockMenuItem(page: Page, label: 'Lock page' | 'Unlock page') {
-  if (!(await page.$('.page-menu-pop'))) await page.click('button[aria-label="Page actions"]')
+  if (!(await page.$('.page-menu-pop'))) await settledClick(page, 'button[aria-label="Page actions"]')
   await page.waitForFunction((want) => [...document.querySelectorAll('.page-menu-pop [role="menuitemcheckbox"]')].some((e) => e.textContent?.includes(want)), {}, label)
   const items = await page.$$('.page-menu-pop [role="menuitemcheckbox"]')
   for (const item of items) if ((await item.evaluate((e) => e.textContent ?? '')).includes(label)) return item
@@ -142,7 +135,7 @@ async function main() {
     await button(pb, 'Cancel')
     await button(pb, 'Use Drive’s notebook')
     await pb.waitForSelector('xpath/.//p[contains(., "Synced")]', { timeout: 10_000 })
-    await pb.click('button[aria-label="Close settings"]')
+    await closeSettings(pb)
     await pb.waitForFunction(() => (document.querySelector('.day-page .line textarea') as HTMLTextAreaElement)?.value === 'synthetic gratitude from A')
     console.log('ok - B takes the notebook from Drive and shows A’s page')
 
@@ -152,7 +145,7 @@ async function main() {
     await pb.waitForSelector('[data-save="saved"]')
     await sleep(6000) // B pushes a few seconds after saving
     await pa.bringToFront()
-    await pa.click('button[aria-label="Close settings"]')
+    await closeSettings(pa)
     // Coming back to A's window asks for a sync; A then picks up the page.
     await pa.evaluate(() => window.dispatchEvent(new Event('focus')))
     await pa.waitForFunction(() => (document.querySelector('.day-page .line textarea') as HTMLTextAreaElement)?.value === 'synthetic gratitude from A, and B', { timeout: 30_000 })
@@ -181,12 +174,12 @@ async function main() {
     const merged = (await serverDoc(b.base, 'day:2026-10-28'))!.value
     assert.equal(merged.locked, true)
     assert.match(merged.grateful, /edited on stale B/)
-    await pb.click('button[aria-label="Close settings"]')
+    await closeSettings(pb)
     await assertPageLockAction(pb, 'Unlock page', true)
     await pa.bringToFront()
     await syncNow(pa)
     console.log('ok - A pulls B’s text while its page is locked')
-    await pa.click('button[aria-label="Close settings"]')
+    await closeSettings(pa)
     await assertPageLockAction(pa, 'Unlock page', true)
     await pa.waitForFunction(() => (document.querySelector('.day-page .line textarea') as HTMLTextAreaElement)?.value.includes('edited on stale B'))
     assert.equal((await serverDoc(a.base, 'day:2026-10-28'))?.value.locked, true)

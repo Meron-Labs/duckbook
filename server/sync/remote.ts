@@ -12,6 +12,8 @@ export interface Remote {
   readonly id: string
   /** Files in the notebook folder, optionally only those added since a time (ISO). */
   list(since?: string): Promise<RemoteFile[]>
+  /** Every file of this name (Drive allows several), however old. */
+  find(name: string): Promise<RemoteFile[]>
   read(file: RemoteFile): Promise<Buffer>
   create(name: string, data: Buffer, mime: string): Promise<void>
 }
@@ -33,6 +35,10 @@ export class FolderRemote implements Remote {
       .map((name) => ({ name, mtime: fs.statSync(path.join(this.dir, name)).mtimeMs }))
       .filter((f) => !f.name.endsWith('.tmp') && f.mtime > after)
       .map((f) => ({ id: f.name, name: f.name, modifiedTime: new Date(f.mtime).toISOString() }))
+  }
+
+  async find(name: string) {
+    return (await this.list()).filter((f) => f.name === name)
   }
 
   async read(file: RemoteFile) {

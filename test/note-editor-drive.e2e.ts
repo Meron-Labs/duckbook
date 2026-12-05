@@ -88,7 +88,8 @@ try {
   const join = async (page: Page, mode: 'start' | 'replace') => {
     const { authUrl } = (await call(page, 'POST', '/api/sync/connect')).json as { authUrl: string }
     assert.equal(await google.approve(authUrl), 200)
-    const r = await call(page, 'POST', '/api/sync/join', { mode })
+    const seen = (await call(page, 'POST', '/api/sync/inspect')).json
+    const r = await call(page, 'POST', '/api/sync/join', { mode, drive: seen.drive, notebookId: seen.notebookId })
     assert.equal(r.status, 200, JSON.stringify(r.json))
     await page.reload()
     await page.waitForSelector(`${ED}.ProseMirror`)

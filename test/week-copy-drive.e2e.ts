@@ -154,7 +154,8 @@ try {
   const { authUrl } = (await call(page, 'POST', '/api/sync/connect')).json as { authUrl: string }
   assert.equal(await google.approve(authUrl), 200)
   assert.equal((await call(page, 'POST', '/api/import', { data: fixture(), source: 'file', replace: true })).status, 200)
-  const join = await call(page, 'POST', '/api/sync/join', { mode: 'start' })
+  const seen = (await call(page, 'POST', '/api/sync/inspect')).json
+  const join = await call(page, 'POST', '/api/sync/join', { mode: 'start', drive: seen.drive, notebookId: seen.notebookId })
   assert.equal(join.status, 200, JSON.stringify(join.json))
   assert.equal(join.json.joined !== null, true)
   await setToday(page, W2)

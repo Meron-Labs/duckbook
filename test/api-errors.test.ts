@@ -47,7 +47,7 @@ test('unexpected errors reach the page and the log without their message; delibe
 
     // A message the sync code means for the person still arrives as written.
     srv.store.setMeta('sync_config', { notebookId: '0123456789abcdef', joinedAt: new Date().toISOString() })
-    const join = await call('POST', '/api/sync/join', { mode: 'start' })
+    const join = await call('POST', '/api/sync/join', { mode: 'start', drive: 'folder:synthetic', notebookId: null })
     assert.equal(join.json.error, 'Sync is already on.')
   } finally {
     console.log = realLog

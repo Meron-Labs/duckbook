@@ -26,8 +26,15 @@ export async function startFakeGoogle() {
   let account: { emailAddress: string; displayName: string } | null = { emailAddress: 'fixture.person@example.com', displayName: 'Fixture Person' }
   let aboutCalls = 0
   let aboutFails = false
+  /** Account lookups for these accounts wait (after arriving) until released. */
+  const aboutHolds = new Map<string, Promise<void>>()
+  let aboutWaiting = 0
   let uploadHold: Promise<void> | null = null
   let uploadsWaiting = 0
+  let downloadHold: Promise<void> | null = null
+  let downloadsWaiting = 0
+  /** The next upload to arrive waits (alone: later ones pass) until released. */
+  let nextUploadHold: Promise<void> | null = null
   /** Fail the n-th folder listing from now (0: none). */
   let listingsUntilFail = 0
 
@@ -77,6 +84,12 @@ export async function startFakeGoogle() {
 
     if (req.method === 'GET' && url.pathname === '/drive/about') {
       aboutCalls++
+      const held = aboutHolds.get(who)
+      if (held) {
+        aboutWaiting++
+        await held
+        aboutWaiting--
+      }
       if (aboutFails) return json(500, {})
       // The real endpoint requires `fields`; this answers the user part, as duckbook asks for it.
       if (!url.searchParams.get('fields')) return json(400, { error: 'fields is required' })
@@ -88,6 +101,8 @@ export async function startFakeGoogle() {
       let list = [...mine.values()]
       const byName = /name = '([^']+)' and mimeType = '([^']+)'/.exec(q)
       if (byName) list = list.filter((f) => f.name === byName[1] && f.mimeType === byName[2])
+      const named = /and name = '([^']+)'/.exec(q)
+      if (named) list = list.filter((f) => f.name === named[1])
       const parent = /'([^']+)' in parents/.exec(q)
       if (parent && !url.searchParams.get('pageToken') && listingsUntilFail > 0 && --listingsUntilFail === 0) return json(503, {})
       if (parent) list = list.filter((f) => f.parents.includes(parent[1]))
@@ -106,6 +121,11 @@ export async function startFakeGoogle() {
     }
     const media = /^\/drive\/files\/([^/]+)$/.exec(url.pathname)
     if (req.method === 'GET' && media && url.searchParams.get('alt') === 'media') {
+      if (downloadHold) {
+        downloadsWaiting++
+        await downloadHold
+        downloadsWaiting--
+      }
       const f = mine.get(decodeURIComponent(media[1]))
       if (!f) return json(404, {})
       res.writeHead(200, { 'Content-Type': 'application/octet-stream' })
@@ -115,6 +135,12 @@ export async function startFakeGoogle() {
       if (uploadHold) {
         uploadsWaiting++
         await uploadHold
+        uploadsWaiting--
+      } else if (nextUploadHold) {
+        const mine = nextUploadHold
+        nextUploadHold = null
+        uploadsWaiting++
+        await mine
         uploadsWaiting--
       }
       const boundary = /boundary=(\S+)/.exec(req.headers['content-type'] ?? '')![1]
@@ -143,6 +169,16 @@ export async function startFakeGoogle() {
     setAccount: (v: { emailAddress: string; displayName: string } | null) => void (account = v),
     aboutCalls: () => aboutCalls,
     setAboutFails: (v: boolean) => void (aboutFails = v),
+    /** The account lookup of this account's token waits until the returned function is called. */
+    holdAbout(who = 'main') {
+      let release!: () => void
+      aboutHolds.set(who, new Promise<void>((r) => (release = r)))
+      return () => {
+        aboutHolds.delete(who)
+        release()
+      }
+    },
+    aboutWaiting: () => aboutWaiting,
     /** The account's sign-in ends at Google (as when it expires): refreshes fail until it signs in again. */
     expire(who = 'main') {
       dead.add(refreshOf(who))
@@ -161,6 +197,22 @@ export async function startFakeGoogle() {
       }
     },
     uploadsWaiting: () => uploadsWaiting,
+    /** Only the next upload to arrive waits, until the returned function is called; others go through. */
+    holdNextUpload() {
+      let release!: () => void
+      nextUploadHold = new Promise<void>((r) => (release = r))
+      return () => release()
+    },
+    /** Downloads of file contents wait (after arriving) until the returned function is called. */
+    holdDownloads() {
+      let release!: () => void
+      downloadHold = new Promise<void>((r) => (release = r))
+      return () => {
+        downloadHold = null
+        release()
+      }
+    },
+    downloadsWaiting: () => downloadsWaiting,
     /** The n-th listing of a Drive folder from now answers 503 (1 = the next one). */
     failListing: (n: number) => void (listingsUntilFail = n),
     env: {

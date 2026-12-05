@@ -77,7 +77,8 @@ try {
     const connected = await call(page, 'POST', '/api/sync/connect')
     assert.equal(connected.status, 200)
     assert.equal(await google.approve(connected.json.authUrl), 200)
-    const joined = await call(page, 'POST', '/api/sync/join', { mode })
+    const seen = (await call(page, 'POST', '/api/sync/inspect')).json
+    const joined = await call(page, 'POST', '/api/sync/join', { mode, drive: seen.drive, notebookId: seen.notebookId })
     assert.equal(joined.status, 200, JSON.stringify(joined.json))
     await loadYear(page, port)
   }

@@ -15,7 +15,7 @@ import { resetTour } from '../lib/tour'
 import { HabitMark } from './HabitMark'
 import { Stepper } from './ui'
 import { setDefaultView, useDefaultView, type TimerView } from '../lib/timer'
-import { SITE, connectGoogle, loadSync, syncAction, syncNow, useSync, type JoinResult, type SyncStatus } from '../lib/sync'
+import { SITE, SYNC_RESTART, connectGoogle, loadSync, syncAction, syncNow, useSync, type JoinResult, type SyncInspection, type SyncStatus } from '../lib/sync'
 import { SYNC_API_LEVEL } from '../lib/schema'
 import { updateAction, useUpdates } from '../lib/updates'
 
@@ -576,7 +576,7 @@ function joinReport(mode: 'start' | 'replace' | 'merge', r: JoinResult): string[
   if (r.resumed) return ['This computer was already part of this notebook, so sync carried on with it instead of combining. Changes made here since then go to Drive as well.']
   const lines: string[] = []
   if (mode === 'replace') lines.push('Drive’s pages are now on this computer.')
-  if (mode === 'merge') lines.push('Both notebooks are combined on this computer.')
+  if (mode === 'merge') lines.push(r.syncError ? 'This computer has joined the Drive notebook. Drive’s pages arrive here, and the two notebooks are combined, once sync finishes.' : 'Both notebooks are combined on this computer.')
   if (r.backup) {
     lines.push(mode === 'replace' ? 'Your previous pages were backed up first: “Before taking the Drive notebook” in Backups.' : 'Your pages were backed up first: “Before combining notebooks” in Backups.')
     lines.push('If you restore that backup while this computer syncs with Drive (or is paused), the restore reaches every computer that syncs with this notebook, not just this one.')
@@ -588,7 +588,9 @@ function joinReport(mode: 'start' | 'replace' | 'merge', r: JoinResult): string[
 /** Google Drive sync: one line saying where things stand, one control for the next step. */
 function SyncSection() {
   const st = useSync()
-  const [inspect, setInspect] = useState<{ hasNotebook: boolean; localPages: number } | null>(null)
+  const [inspect, setInspect] = useState<SyncInspection | null>(null)
+  /** Bumped to look at the Drive again, as when what was shown is no longer what is there. */
+  const [looks, setLooks] = useState(0)
   const [msg, setMsg] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [merging, setMerging] = useState(false)
@@ -606,8 +608,18 @@ function SyncSection() {
   }, [st?.google.connecting])
   useEffect(() => {
     if (!connected || member) return setInspect(null)
-    void api<{ hasNotebook: boolean; localPages: number }>('POST', '/api/sync/inspect').then(setInspect, (e) => setMsg([(e as Error).message]))
-  }, [connected, member])
+    let live = true
+    void api<SyncInspection>('POST', '/api/sync/inspect').then(
+      (seen) => {
+        if (!live) return
+        // A server that doesn't say which Drive it looked at can't tie setting up to it.
+        if (typeof seen.drive !== 'string') return setMsg([SYNC_RESTART])
+        setInspect(seen)
+      },
+      (e) => live && setMsg([(e as Error).message]),
+    )
+    return () => void (live = false)
+  }, [connected, member, looks])
   useEffect(() => {
     if (!st?.wrongDrive) setMoving(false)
   }, [st?.wrongDrive])
@@ -626,11 +638,18 @@ function SyncSection() {
   const connect = () => run(connectGoogle)
   const join = (mode: 'start' | 'replace' | 'merge') =>
     run(async () => {
+      if (!inspect) return
       if (!(await flush())) throw new Error('Some edits aren’t saved yet (see the message at the top). Resolve that first, so nothing typed is lost.')
       try {
-        const r = await syncAction<JoinResult>('/api/sync/join', { mode })
+        // Only for the Drive and notebook that were shown: the server refuses if either is another by now.
+        const r = await syncAction<JoinResult>('/api/sync/join', { mode, drive: inspect.drive, notebookId: inspect.notebookId })
         setMerging(false)
         setMsg(joinReport(mode, r))
+      } catch (e) {
+        setMerging(false)
+        setInspect(null)
+        setLooks((n) => n + 1)
+        throw e
       } finally {
         // The pages may have changed even if the answer never arrived.
         if (mode !== 'start') await reloadAll().catch(() => {})

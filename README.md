@@ -41,13 +41,14 @@ For development, use a throwaway data folder and a spare port, never your real n
 
 ## Known limits in this release
 
-- **Google Drive sync is in beta.** It is experimental in this release, and safety fixes for it are coming in the next update.
+- **Google Drive sync is in beta.** It is experimental in this release, so keep your own backups.
 - **Sync merges edits on its own.** If you change the same text on two computers before they sync, Duckbook combines both edits character by character instead of asking you to choose. Where both computers changed the same spot, the two versions end up joined together and may need tidying by hand. For other values, such as a ticked box or a setting, the most recent change wins.
 - **Sync is not instant.** Changes usually reach your other computers within 1–2 minutes.
+- **Two computers starting a notebook at the same moment.** If two computers start a new notebook in the same empty Drive within seconds, each looks again after uploading its notebook file and the one with the newer file stops with a message, changing nothing. If Drive is slow to list the other file, both can go ahead; the next sync that sees both stops the newer one with a "Drive doesn't have this notebook" message, but changes both have already sent are mixed in that Drive. Start the notebook on one computer first, and join from the others.
 - **Drive sync is not end-to-end encrypted.** Anyone who can open your Google account can read the synced files. Encryption is planned for a later version.
 - **The Windows installer is not code-signed**, so Windows SmartScreen warns when you install it by hand.
 - **The PIN is an access lock, not encryption.** It hides your pages in the app, but the notebook files on disk are readable by anyone who can open your computer account.
-- **No downgrade.** Older versions cannot open a notebook that 0.1.3 has opened. Every computer that syncs needs 0.1.3 or newer, and the browser version's server needs a restart after an update.
+- **No downgrade.** Older versions cannot open a notebook that 0.1.3 has opened. Every computer that syncs needs 0.1.3 or newer, and the browser version's server needs a restart after an update. Close Duckbook tabs left open from 0.1.2 too: such a tab still runs the old sync and can send waiting changes to an account you sign in with afterwards.
 
 [PRIVACY.md](PRIVACY.md) describes what is stored where and every network connection Duckbook makes.
 

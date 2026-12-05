@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { connectGoogle, syncNow, useSync, useSyncWatch } from './lib/sync'
+import { connectGoogle, syncCompatible, syncNow, useSync, useSyncWatch } from './lib/sync'
 import { useRoute, go, validRoute, type CoreView, type Route, type View } from './lib/router'
 import { todayKey } from './lib/date'
 import { boot, getSession, isAddOnPinned, lock, runAutoCopy, setAddOnPinned, useSaveStatus, useSession, useSettings } from './lib/store'
@@ -239,8 +239,10 @@ function SyncIndicator({ onOpenSync }: { onOpenSync: () => void }) {
   const reconnect = !st.google.connected || st.google.needsReconnect
   const behind = !!st.pendingSince && Date.now() - Date.parse(st.pendingSince) > SYNC_BEHIND_MS
   if (!reconnect && !st.wrongDrive && !st.error && !behind) return null
-  const kind = reconnect ? 'reconnect' : st.wrongDrive ? 'wrong-drive' : 'retry'
-  const [label, act] = reconnect ? ['Reconnect', () => void connectGoogle().catch(() => onOpenSync())] : st.wrongDrive ? ['Sync settings', onOpenSync] : ['Retry', () => void syncNow().catch(() => {})]
+  // A server on an older sync build can't be trusted to check the Drive: no sign-in or sync from here.
+  const stale = !syncCompatible(st)
+  const kind = stale ? 'restart' : reconnect ? 'reconnect' : st.wrongDrive ? 'wrong-drive' : 'retry'
+  const [label, act] = stale ? ['Sync settings', onOpenSync] : reconnect ? ['Reconnect', () => void connectGoogle().catch(() => onOpenSync())] : st.wrongDrive ? ['Sync settings', onOpenSync] : ['Retry', () => void syncNow().catch(() => {})]
   return (
     <span className="sync-status" role="status" data-sync={kind} title={st.error ?? undefined}>
       {st.pendingSince ? 'Saved on this computer, not yet in Drive' : 'Not syncing with Drive'}

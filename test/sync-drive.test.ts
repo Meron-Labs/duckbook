@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { startTestServer } from './helpers.ts'
 import { startFakeGoogle } from './fake-google.ts'
+import { brief, joinAs } from './sync-kit.ts'
 
 const day = (over: Record<string, unknown> = {}) => ({ grateful: '', tasks: [], notes: '', sentence: '', ...over })
 
@@ -35,16 +36,16 @@ test('two notebooks sync through Google Drive (fake): sign in, start, take, edit
 
     await a.call('PUT', '/api/docs', { changes: [{ key: 'day:2026-10-28', baseRev: 0, value: day({ notes: 'synthetic note from A' }) }] })
     await connect(a)
-    assert.deepEqual((await a.call('POST', '/api/sync/inspect')).json, { hasNotebook: false, localPages: 1 })
-    r = await a.call('POST', '/api/sync/join', { mode: 'start' })
+    assert.deepEqual(brief((await a.call('POST', '/api/sync/inspect')).json), { hasNotebook: false, localPages: 1 })
+    r = await joinAs(a, 'start')
     assert.equal(r.status, 200, JSON.stringify(r.json))
     assert.ok(r.json.joined.notebookId)
     assert.ok([...google.files.values()].some((f) => f.name === 'Duckbook Sync'), 'a visible folder in Drive')
 
     await b.call('PUT', '/api/docs', { changes: [{ key: 'day:2026-10-01', baseRev: 0, value: day({ notes: 'synthetic page only on B' }) }] })
     await connect(b)
-    assert.deepEqual((await b.call('POST', '/api/sync/inspect')).json, { hasNotebook: true, localPages: 1 })
-    r = await b.call('POST', '/api/sync/join', { mode: 'replace' })
+    assert.deepEqual(brief((await b.call('POST', '/api/sync/inspect')).json), { hasNotebook: true, localPages: 1 })
+    r = await joinAs(b, 'replace')
     assert.equal(r.status, 200, JSON.stringify(r.json))
     assert.ok(r.json.backup, 'B was backed up before taking the notebook')
     const docsOf = async (s: typeof a) => (await s.call('GET', '/api/data')).json.docs.map((d: { key: string; value: unknown }) => ({ key: d.key, value: d.value }))
@@ -105,7 +106,7 @@ test('asking for a sync now: success says synced, a failed sync is 503 with the 
 
     const { authUrl } = (await a.call('POST', '/api/sync/connect')).json
     assert.equal(await google.approve(authUrl), 200)
-    r = await a.call('POST', '/api/sync/join', { mode: 'start' })
+    r = await joinAs(a, 'start')
     assert.equal(r.status, 200, JSON.stringify(r.json))
 
     r = await a.call('POST', '/api/sync/now')
@@ -156,7 +157,7 @@ test('the Google account shown in Settings: read on connect, again only when a w
     assert.equal(google.aboutCalls(), 1, 'read once on connect')
 
     // Joining and syncing, and Settings checking the status, do not read it again.
-    assert.equal((await a.call('POST', '/api/sync/join', { mode: 'start' })).status, 200)
+    assert.equal((await joinAs(a, 'start')).status, 200)
     assert.equal((await a.call('POST', '/api/sync/now')).json.synced, true)
     await status()
     assert.equal(google.aboutCalls(), 1)
@@ -190,7 +191,7 @@ test('the Google account shown in Settings: read on connect, again only when a w
     assert.equal(await google.approve(again.authUrl), 200)
     assert.equal((await status()).connected, true)
     assert.equal((await status()).account, null)
-    assert.equal((await a.call('POST', '/api/sync/join', { mode: 'replace' })).status, 200)
+    assert.equal((await joinAs(a, 'replace')).status, 200)
     assert.equal((await a.call('POST', '/api/sync/now')).json.synced, true)
   } finally {
     await a.cleanup()

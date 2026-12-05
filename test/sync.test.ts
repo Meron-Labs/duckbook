@@ -8,6 +8,7 @@ import { defaultSettings, normalizeDoc, normalizeState, repairDoc, stateToDocs }
 import { fixtureLegacy } from './helpers.ts'
 import { FolderRemote } from '../server/sync/remote.ts'
 import { SyncRunner } from '../server/sync/runner.ts'
+import { brief } from './sync-kit.ts'
 
 const day = (over: Record<string, unknown> = {}) => ({ grateful: '', tasks: [], notes: '', sentence: '', ...over })
 
@@ -338,7 +339,7 @@ test('devices sync through a shared folder: start, take, edit both, photos', asy
     const photo = a.store.savePhoto(jpeg('a'))
     a.save('day:2026-10-24', day({ notes: 'on A before sync', photos: [{ full: photo, thumb: photo, w: 10, h: 10 }] }))
     b.save('day:2026-10-01', day({ notes: 'B had its own page' }))
-    assert.deepEqual(await rb.inspect(), { hasNotebook: false, localPages: 1 })
+    assert.deepEqual(brief(await rb.inspect()), { hasNotebook: false, localPages: 1 })
     await ra.join('start')
     await assert.rejects(rb.join('start'), /already has a duckbook notebook/)
 

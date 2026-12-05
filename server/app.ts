@@ -166,9 +166,12 @@ export function createHandler({ store, auth, port, distDir, token, webDataDir, w
       }
       if (route === 'POST /api/sync/inspect') return send(res, 200, await runner.inspect())
       if (route === 'POST /api/sync/join') {
-        const mode = (await readJson(req)).mode
+        const body = await readJson(req)
+        const { mode } = body
         if (mode !== 'start' && mode !== 'replace' && mode !== 'merge') throw new HttpError(400, 'Unknown way to join.')
-        const out = await runner.join(mode as JoinMode)
+        // Joining is only for the Drive and notebook the person was shown (see inspect).
+        if (typeof body.drive !== 'string' || !(body.notebookId === null || typeof body.notebookId === 'string')) throw new HttpError(400, 'This page doesn’t say which Drive it looked at. Reload this tab and look at the Drive again.')
+        const out = await runner.join(mode as JoinMode, { drive: body.drive, notebookId: body.notebookId })
         runner.start()
         return send(res, 200, { ...out, ...syncStatus() })
       }

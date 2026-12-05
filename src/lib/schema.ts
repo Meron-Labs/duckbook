@@ -193,8 +193,11 @@ export const API_LEVEL = 12
  * while editing goes on (a sync change alone does not change API_LEVEL, which would stop every save).
  * Absent = before pausing: turning sync off forgot the notebook, and nothing checked the Drive.
  * 2 = pause and resume, the Drive check, sign-out results, and the stopping state.
+ * 3 = the Drive check on every sync (not once per sign-in), setup tied to the Drive that was looked at
+ * (inspect says which, join must carry it back), and setup that Pause and Sign out wait for. A server at
+ * level 2 lacks these checks, so a current page must not sign in, set up or sync through it.
  */
-export const SYNC_API_LEVEL = 2
+export const SYNC_API_LEVEL = 3
 
 export const emptyYearReviewDefaults = (): YearReviewDefaults => ({ questions: null })
 

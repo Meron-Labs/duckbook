@@ -14,6 +14,7 @@ import { GoogleError } from '../server/sync/google.ts'
 import { API_LEVEL } from '../src/lib/schema.ts'
 import { startTestServer } from './helpers.ts'
 import { startFakeGoogle } from './fake-google.ts'
+import { brief, joinAs } from './sync-kit.ts'
 
 const day = (over: Record<string, unknown> = {}) => ({ grateful: '', tasks: [], notes: '', sentence: '', ...over })
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -60,7 +61,7 @@ test('reconnecting with a different Google account sends nothing there until the
   await withGoogle(async (google, a) => {
     await edit(a, 'day:2026-11-02', { notes: 'synthetic first line' })
     await signIn(google, a)
-    assert.equal((await a.call('POST', '/api/sync/join', { mode: 'start' })).status, 200)
+    assert.equal((await joinAs(a, 'start')).status, 200)
     const mainBefore = names(google.files)
 
     // The sign-in ends; an edit waits; the person signs in again, but with another (empty) account.
@@ -96,7 +97,7 @@ test('a different Drive can be set up deliberately as the new place to sync', as
   await withGoogle(async (google, a) => {
     await edit(a, 'day:2026-11-03', { notes: 'synthetic page' })
     await signIn(google, a)
-    assert.equal((await a.call('POST', '/api/sync/join', { mode: 'start' })).status, 200)
+    assert.equal((await joinAs(a, 'start')).status, 200)
     await signIn(google, a, 'other')
     assert.equal((await a.call('POST', '/api/sync/now')).json.wrongDrive, true)
 
@@ -105,8 +106,8 @@ test('a different Drive can be set up deliberately as the new place to sync', as
     assert.equal(r.json.joined, null)
     assert.equal(r.json.paused, null)
     assert.equal(r.json.wrongDrive, false)
-    assert.deepEqual((await a.call('POST', '/api/sync/inspect')).json, { hasNotebook: false, localPages: 1 })
-    r = await a.call('POST', '/api/sync/join', { mode: 'start' })
+    assert.deepEqual(brief((await a.call('POST', '/api/sync/inspect')).json), { hasNotebook: false, localPages: 1 })
+    r = await joinAs(a, 'start')
     assert.equal(r.status, 200, JSON.stringify(r.json))
     assert.ok(names(google.driveOf('other')).includes('notebook.json'))
     assert.ok(names(google.driveOf('other')).some((n) => n.startsWith('ops-')))
@@ -117,7 +118,7 @@ test('a sign-in that changes while a sync is sending stops that sync before it s
   await withGoogle(async (google, a) => {
     await edit(a, 'day:2026-11-04', { notes: 'synthetic page' })
     await signIn(google, a)
-    assert.equal((await a.call('POST', '/api/sync/join', { mode: 'start' })).status, 200)
+    assert.equal((await joinAs(a, 'start')).status, 200)
     // A photo goes up first, then the changes file: two uploads in one sync.
     const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from('synthetic photo'), Buffer.from([0xff, 0xd9])])
     const res = await fetch(`${a.base}/api/photos`, { method: 'POST', headers: { 'X-Duckbook': '1', 'X-Duckbook-Api': String(API_LEVEL), 'Content-Type': 'image/jpeg' }, body: new Uint8Array(jpeg) })
@@ -215,7 +216,7 @@ test('the Settings switch pauses through the API, and an old tab’s off-and-mer
   await withGoogle(async (google, a) => {
     await edit(a, 'day:2026-11-08', { notes: 'seed' })
     await signIn(google, a)
-    assert.equal((await a.call('POST', '/api/sync/join', { mode: 'start' })).status, 200)
+    assert.equal((await joinAs(a, 'start')).status, 200)
     await edit(a, 'day:2026-11-08', { notes: 'seed-and-edit' })
     assert.equal((await a.call('POST', '/api/sync/now')).json.synced, true)
 
@@ -224,7 +225,7 @@ test('the Settings switch pauses through the API, and an old tab’s off-and-mer
     assert.equal(r.status, 200)
     assert.equal(r.json.joined, null)
     assert.ok(r.json.paused)
-    r = await a.call('POST', '/api/sync/join', { mode: 'merge' })
+    r = await joinAs(a, 'merge')
     assert.equal(r.status, 200, JSON.stringify(r.json))
     assert.equal(r.json.resumed, true)
     const note = (await a.call('GET', '/api/data')).json.docs.find((d: { key: string }) => d.key === 'day:2026-11-08').value.notes
@@ -328,7 +329,7 @@ test('the switch answers only once the upload in progress has finished, and noth
   await withGoogle(async (google, a) => {
     await edit(a, 'day:2026-11-14', { notes: 'synthetic' })
     await signIn(google, a)
-    assert.equal((await a.call('POST', '/api/sync/join', { mode: 'start' })).status, 200)
+    assert.equal((await joinAs(a, 'start')).status, 200)
     await edit(a, 'day:2026-11-14', { notes: 'synthetic, edited' })
     const release = google.holdUploads()
     const pass = a.call('POST', '/api/sync/now')
@@ -354,7 +355,7 @@ test('sign out says whether Google revoked access, keeps this computer’s place
   await withGoogle(async (google, a) => {
     await edit(a, 'day:2026-11-15', { notes: 'synthetic' })
     await signIn(google, a)
-    assert.equal((await a.call('POST', '/api/sync/join', { mode: 'start' })).status, 200)
+    assert.equal((await joinAs(a, 'start')).status, 200)
     const tokenFile = path.join(a.dataDir, 'sync-google.json')
 
     // Google refuses the revocation: signed out here, and the answer says access was not revoked.
@@ -391,7 +392,7 @@ test('the status says when this computer has changes Drive does not have yet', a
   await withGoogle(async (google, a) => {
     await edit(a, 'day:2026-11-16', { notes: 'synthetic' })
     await signIn(google, a)
-    assert.equal((await a.call('POST', '/api/sync/join', { mode: 'start' })).status, 200)
+    assert.equal((await joinAs(a, 'start')).status, 200)
     let r = await a.call('GET', '/api/sync')
     assert.equal(r.json.pendingSince, null)
     google.setDown(true)
@@ -415,7 +416,7 @@ test('sign out revokes and forgets only the sign-in it began with; no other sign
   await withGoogle(async (google, a) => {
     await edit(a, 'day:2026-11-17', { notes: 'synthetic' })
     await signIn(google, a)
-    assert.equal((await a.call('POST', '/api/sync/join', { mode: 'start' })).status, 200)
+    assert.equal((await joinAs(a, 'start')).status, 200)
     await edit(a, 'day:2026-11-17', { notes: 'synthetic, edited' })
     const release = google.holdUploads()
     const pass = a.call('POST', '/api/sync/now')
@@ -540,7 +541,7 @@ test('back on the first account after “Use this Drive instead”, combining wi
   await withGoogle(async (google, a) => {
     await edit(a, 'day:2026-11-22', { notes: 'seed' })
     await signIn(google, a)
-    assert.equal((await a.call('POST', '/api/sync/join', { mode: 'start' })).status, 200)
+    assert.equal((await joinAs(a, 'start')).status, 200)
     await edit(a, 'day:2026-11-22', { notes: 'seed-and-edit' })
     assert.equal((await a.call('POST', '/api/sync/now')).json.synced, true)
 
@@ -549,8 +550,8 @@ test('back on the first account after “Use this Drive instead”, combining wi
     assert.equal((await a.call('POST', '/api/sync/now')).json.wrongDrive, true)
     assert.equal((await a.call('POST', '/api/sync/forget')).json.joined, null)
     await signIn(google, a, 'main')
-    assert.deepEqual((await a.call('POST', '/api/sync/inspect')).json, { hasNotebook: true, localPages: 1 })
-    const r = await a.call('POST', '/api/sync/join', { mode: 'merge' })
+    assert.deepEqual(brief((await a.call('POST', '/api/sync/inspect')).json), { hasNotebook: true, localPages: 1 })
+    const r = await joinAs(a, 'merge')
     assert.equal(r.status, 200, JSON.stringify(r.json))
     assert.equal(r.json.resumed, true)
     assert.equal(r.json.backup, null)

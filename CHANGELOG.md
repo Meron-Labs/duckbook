@@ -4,18 +4,18 @@ Each version's section is its release notes: the build shows it in the app befor
 
 ## 0.1.3 (2026-12-05)
 
-- Duckbook is MIT-licensed again from this version, at github.com/Meron-Labs/duckbook.
-- Year, an add-on (off by default): look back at starred days and photos, monthly themes and finished goals, then write a June or December review with your own questions. December keeps June's answers in view.
+- MIT-licensed again, at github.com/Meron-Labs/duckbook.
+- Year, an add-on (off by default): look back at starred days and photos, monthly themes and finished goals, then write a June or December review with your own questions.
 - Star a day beside its date, or a photo in the viewer.
 - Photos, an add-on: every Day photo by month, with search, a Starred filter and a timeline.
 - Lock a page from its page menu to make it read-only. Pin add-on tabs to the tab row or keep them in its menu.
 - Day: notes in up to three columns, plan and habits side by side, and yesterday's unfinished tasks in pencil. Bold, italic and underline in every longer note. Writing size in Settings.
 - Fields and pages from a newer version are kept, not dropped. Back up now and Export refuse while an edit is unsaved. Page text stays out of logs and error messages. The Windows app no longer downloads spellcheck dictionaries.
-- Drive sync: Settings shows the connected account. A sync stays with the sign-in it began with; after signing in again, nothing is sent until the Drive is checked to hold this notebook. The switch pauses instead of forgetting the notebook, and stops cleanly. Sign out revokes only its own sign-in and says whether Google confirmed it. The header shows saved changes not yet in Drive.
+- Drive sync: Settings shows the connected account. Each sync first checks the Drive holds this notebook; setup uses only the Drive you saw. The switch pauses instead of forgetting the notebook. Sign out revokes only its own sign-in and says if Google confirmed it. The header shows changes not yet in Drive. Computers starting a notebook at once may not see each other in time, and mix changes.
 - Text changed on two devices at once is merged automatically; where both wrote in the same place, the text is joined and may need tidying. Changes reach other devices in about 1–2 minutes. Drive files are not end-to-end encrypted.
-- Update every syncing device: older versions stop syncing once a 0.1.3 device has synced (API level 12, sync format 5). After updating the web app, restart its server (Duckbook.cmd offers to).
-- Older versions cannot open a 0.1.3 notebook, so there is no going back. A backup is made before the upgrade.
-- The Windows installer is not code-signed, so SmartScreen may warn on a manual install.
+- Update every syncing device: older versions stop syncing once a 0.1.3 device has synced (API level 12, sync format 5). After updating the web app, restart its server (Duckbook.cmd offers to) and close old Duckbook tabs: a 0.1.2 tab can still send changes to a newly signed-in account.
+- Older versions cannot open a 0.1.3 notebook; there is no going back. A backup is made first.
+- The Windows installer is not code-signed; SmartScreen may warn.
 
 ## 0.1.2 (2026-11-14)
 
